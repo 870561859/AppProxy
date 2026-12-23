@@ -22,6 +22,8 @@ Windows 的按进程透明代理需要获取连接归属与底层数据包。Win
 | `internal/ui/interaction_windows.go` | 按钮悬停、交互反馈和搜索图标 |
 | `internal/ui/rules_windows.go` | 长期规则的运行进程识别与状态展示 |
 | `internal/ui/icons_windows.go` | 应用图标缓存及导航图标绘制 |
+| `internal/ui/trends.go` | 固定容量趋势数据、每秒采样、按实际时间间隔计算传输速率 |
+| `internal/ui/trends_windows.go` | 复用 Win32 GDI 绘制统计卡片的小趋势线 |
 | `internal/ui/theme_windows.go` | Win32 控件绘制、主题、统计卡片、状态颜色 |
 | `internal/ui/tray_windows.go` | Shell 通知区域、后台驻留、菜单与退出生命周期 |
 | `internal/ui/model.go` | JSON 设置保存与恢复 |

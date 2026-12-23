@@ -87,22 +87,24 @@ func (a *app) layout() {
 	for i := 0; i < 4; i++ {
 		left := x + i*(metricWidth+10)
 		if a.page == 0 {
-			a.theme.panels = append(a.theme.panels, a.physicalRect(left, 105, metricWidth, 76))
+			a.theme.panels = append(a.theme.panels, a.physicalRect(left, 105, metricWidth, 126))
 		}
 		show(a.metricLabels[i], a.page == 0)
 		show(a.metricValues[i], a.page == 0)
+		show(a.metricNotes[i], a.page == 0)
 		place(a.metricLabels[i], left+16, 117, metricWidth-32, 19)
 		place(a.metricValues[i], left+16, 141, metricWidth-32, 28)
+		place(a.metricNotes[i], left+16, 208, metricWidth-32, 19)
 	}
 	bottom := h - 58
 	switch a.page {
 	case 0:
 		empty := len(a.rules) == 0
-		place(a.ruleTitle, x, 207, width-260, 26)
-		place(a.chooseProcess, w-276, 201, 126, 34)
-		place(a.browse, w-140, 201, 112, 34)
-		place(a.rulesList, x, 252, width, bottom-302)
-		place(a.ruleDetail, x, bottom-32, width-250, 29)
+		place(a.ruleTitle, x, 257, width-260, 26)
+		place(a.chooseProcess, w-276, 251, 126, 34)
+		place(a.browse, w-140, 251, 112, 34)
+		place(a.rulesList, x, 302, width, bottom-352)
+		place(a.ruleDetail, x, bottom-31, width-250, 24)
 		place(a.remove, w-260, bottom-36, 104, 31)
 		place(a.reconnect, w-146, bottom-36, 118, 31)
 		show(a.rulesList, !empty)
@@ -111,7 +113,7 @@ func (a *app) layout() {
 		show(a.reconnect, !empty)
 		show(a.emptyTitle, empty)
 		show(a.emptyDescription, empty)
-		center := 230 + (h-320-230)/2
+		center := (302+bottom-50)/2 - 40
 		place(a.emptyTitle, x, center+50, width, 26)
 		place(a.emptyDescription, x, center+84, width, 24)
 	case 1:

@@ -2,9 +2,9 @@
 
 # AppProxy — Windows 进程代理
 
-**Windows 进程级网络代理 · Go 原生实现 · v0.5.0**
+**Windows 进程级网络代理 · Go 原生实现 · v0.5.1**
 
-[**下载 Windows x64 版**](https://github.com/870561859/AppProxy/releases/download/v0.5.0/AppProxyGo-0.5.0-x64.zip) · [使用帮助](docs/USER_GUIDE.md) · [更新记录](CHANGELOG.md) · [所有版本](https://github.com/870561859/AppProxy/releases)
+[**下载 Windows x64 版**](https://github.com/870561859/AppProxy/releases/download/v0.5.1/AppProxyGo-0.5.1-x64.zip) · [使用帮助](docs/USER_GUIDE.md) · [更新记录](CHANGELOG.md) · [所有版本](https://github.com/870561859/AppProxy/releases)
 
 AppProxy 是通用的 Windows 进程代理工具，可按需为指定程序配置代理，例如 Antigravity（反重力）、ChatGPT、Codex、VS Code、浏览器及其他桌面应用。如果应用无法顺利使用系统代理，或者你希望关闭系统代理和全局 TUN，可以通过 AppProxy 按进程选择需要代理的应用。
 
@@ -37,6 +37,8 @@ AppProxyGo 采用 Go 原生 Win32 界面和自行实现的用户态代理内核�
 进程列表默认显示进程树，可切换「全部」平铺视图。默认按 EXE 完整路径保存长期规则，应用重启、PID 改变后自动匹配。若只想代理当前进程，在「运行进程」勾选「仅本次进程（临时）」后添加。
 
 ## 核心能力
+
+- 首页保留当前统计数字，并展示进程数、活动连接及上传 / 下载速率的小趋势线；每秒采样、最多保存 60 个点，无新增第三方运行依赖。
 
 - 浅色原生界面，分为应用代理、运行进程、代理设置、连接记录四个页面，首页集中展示应用规则和流量统计。
 - 支持完整 EXE 路径或 PID 规则，自动识别父子进程关系与匹配的子孙进程。

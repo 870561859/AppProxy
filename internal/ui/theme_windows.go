@@ -128,6 +128,9 @@ func (a *app) paint() {
 	for _, panel := range a.theme.panels {
 		rounded(dc, panel, a.px(12), colorLog, colorLine)
 	}
+	if a.page == 0 {
+		a.drawTrends(dc)
+	}
 	// A quiet accent line separates navigation from the workspace.
 	lineBrush := solidBrush(colorLine)
 	fill(dc, a.physicalRect(163, 0, 1, int(float64(bounds.Bottom)/a.dpi)), lineBrush)
@@ -152,7 +155,7 @@ func (a *app) paint() {
 	fill(dc, a.theme.status, a.theme.statusBrush[a.tray.state])
 	if a.page == 0 && len(a.rules) == 0 {
 		w, h := int(float64(bounds.Right)/a.dpi), int(float64(bounds.Bottom)/a.dpi)
-		cx, cy := (164+w)/2, 230+(h-320-230)/2
+		cx, cy := (164+w)/2, (302+h-108)/2-40
 		rounded(dc, a.physicalRect(cx-30, cy-30, 60, 60), a.px(22), rgb(242, 239, 255), rgb(242, 239, 255))
 		user32.NewProc("DrawIconEx").Call(dc, uintptr(a.px(cx-16)), uintptr(a.px(cy-16)), a.tray.appIcon, uintptr(a.px(32)), uintptr(a.px(32)), 0, 0, 3)
 	}
@@ -186,6 +189,12 @@ func (a *app) colorControl(dc, handle uintptr) uintptr {
 	for _, h := range a.metricValues {
 		if h == handle {
 			bg, brush = colorLog, a.theme.logBrush
+			break
+		}
+	}
+	for _, h := range a.metricNotes {
+		if h == handle {
+			textColor, bg, brush = colorMuted, colorLog, a.theme.logBrush
 			break
 		}
 	}

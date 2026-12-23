@@ -56,6 +56,8 @@ type app struct {
 	proxyTitle, proxyLabel, proxy, userLabel, user, passwordLabel, password, bypass, tlsName        uintptr
 	ruleTitle, rulesList, ruleDetail, browse, remove, diagnose, reconnect, start, stop              uintptr
 	metricLabels, metricValues                                                                      [4]uintptr
+	metricNotes                                                                                     [4]uintptr
+	trends                                                                                          trendHistory
 	diagnostics, logTitle, logBox                                                                   uintptr
 	theme                                                                                           desktopTheme
 	tray                                                                                            trayController
@@ -86,7 +88,7 @@ var active *app
 
 // Build-time overrides isolate local preview instances from installed copies.
 var instanceSuffix string
-var windowTitle = "AppProxy 0.5.0 · 进程代理"
+var windowTitle = "AppProxy 0.5.1 · 进程代理"
 
 func Run(args []string) error {
 	runtime.LockOSThread()
@@ -278,7 +280,7 @@ func (a *app) build() {
 	send.Call(a.ruleTitle, wmSetFont, a.theme.headingFont, 1)
 	a.rulesList = a.control("LISTBOX", "", wsTabStop|wsVScroll|0x0001|0x0100|0x0010|0x0040, idRules)
 	send.Call(a.rulesList, 0x01A0, 0, uintptr(a.px(82)))
-	a.ruleDetail = a.label("")
+	a.ruleDetail = a.control("STATIC", "", 0x8000|0x80, 0) // path ellipsis, single line
 	a.browse = a.button("选择程序", idBrowse)
 	a.remove = a.button("移除规则", idRemove)
 	a.diagnose = a.button("规则诊断", idDiagnose)
@@ -294,6 +296,8 @@ func (a *app) build() {
 		}
 		a.metricValues[i] = a.label(value)
 		send.Call(a.metricValues[i], wmSetFont, a.theme.metricFont, 1)
+		a.metricNotes[i] = a.label("等待采样")
+		send.Call(a.metricNotes[i], wmSetFont, a.theme.smallFont, 1)
 	}
 	a.diagnostics = a.label("新连接命中 0    局域网直连 0    代理失败 0    未识别 PID 0")
 	send.Call(a.diagnostics, wmSetFont, a.theme.smallFont, 1)
@@ -666,6 +670,7 @@ func (a *app) tick() {
 			}
 		} else {
 			a.session = result.session
+			a.trends = trendHistory{}
 			a.setState("● 代理运行中")
 			a.refreshProcesses(true)
 			if a.closing {
@@ -689,11 +694,25 @@ func (a *app) tick() {
 		setText(a.metricValues[1], strconv.FormatUint(stats.Active, 10))
 		setText(a.metricValues[2], formatBytes(stats.Uploaded))
 		setText(a.metricValues[3], formatBytes(stats.Downloaded))
+		if a.trends.sample(time.Now(), [2]uint64{uint64(stats.Tracked), stats.Active}, [2]uint64{stats.Uploaded, stats.Downloaded}) {
+			setText(a.metricNotes[0], "近 60 秒 · 进程数")
+			setText(a.metricNotes[1], "近 60 秒 · 连接数")
+			setText(a.metricNotes[2], "速率 "+formatBytes(uint64(a.trends.rates[0]))+"/s")
+			setText(a.metricNotes[3], "速率 "+formatBytes(uint64(a.trends.rates[1]))+"/s")
+			if a.page == 0 && !a.tray.hidden && len(a.theme.panels) == 4 {
+				dirty := a.theme.panels[0]
+				dirty.Right = a.theme.panels[3].Right
+				user32.NewProc("InvalidateRect").Call(a.window, uintptr(unsafe.Pointer(&dirty)), 0)
+			}
+		}
 		setText(a.diagnostics, fmt.Sprintf("总连接 %d  ·  命中 %d  ·  域名 %d  ·  内网直连 %d  ·  失败 %d  ·  中断 %d  ·  未识别 %d", stats.Connections, stats.Matched, stats.Named, stats.BypassedLAN, stats.Failed, stats.StreamErrors, stats.UnknownOwner))
 		select {
 		case <-a.session.Done():
 			err := a.session.Wait()
 			a.session = nil
+			for _, note := range a.metricNotes {
+				setText(note, "已停止 · 会话趋势")
+			}
 			a.stopping = false
 			if err != nil {
 				a.appendLog("代理异常停止：" + err.Error())

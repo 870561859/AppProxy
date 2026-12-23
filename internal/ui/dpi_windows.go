@@ -49,6 +49,11 @@ func (a *app) rescale(dpi float64) {
 			send.Call(h, wmSetFont, a.theme.smallFont, 0)
 		}
 	}
+	for _, h := range a.metricNotes {
+		if h != 0 {
+			send.Call(h, wmSetFont, a.theme.smallFont, 0)
+		}
+	}
 	for _, h := range a.metricValues {
 		if h != 0 {
 			send.Call(h, wmSetFont, a.theme.metricFont, 0)
