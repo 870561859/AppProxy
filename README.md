@@ -4,7 +4,7 @@
 
 **Windows 进程级网络代理 · Go 原生实现 · v0.3.0**
 
-面向 Antigravity（反重力）、ChatGPT、Codex、VS Code 等 AI 应用及开发工具的独立代理场景。如果应用无法顺利使用系统代理，或者你希望关闭系统代理和全局 TUN，AppProxy 可以按进程选择需要代理的应用。
+AppProxy 是通用的 Windows 进程代理工具，可按需为指定程序配置代理，例如 Antigravity（反重力）、ChatGPT、Codex、VS Code、浏览器及其他桌面应用。如果应用无法顺利使用系统代理，或者你希望关闭系统代理和全局 TUN，可以通过 AppProxy 按进程选择需要代理的应用。
 
 保留本地 SOCKS5 服务，关闭 Windows 系统代理及上游 TUN，再添加需要代理的进程或 EXE。被选中的主进程及子孙进程使用指定代理，其他进程沿原有网络路径通信。
 
@@ -14,7 +14,7 @@ AppProxyGo 采用 Go 原生 Win32 界面和自行实现的用户态代理内核�
 
 ## 解决的代理问题
 
-- 仅让 Antigravity（反重力）、ChatGPT、Codex 或其他指定程序使用代理。
+- 按需为指定程序启用代理，适用于 Antigravity（反重力）、ChatGPT、Codex、浏览器等多种应用场景。
 - 接管选中应用发出的 IPv4 TCP 新连接，减少应用因代理配置方式不同而产生的联网问题。
 - 自动跟随 Electron、桌面 AI 工具及 IDE 创建的子进程和孙进程。
 - 在关闭全局 TUN 时保留局域网业务、远程开发及其他应用的原有网络路径。
