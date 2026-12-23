@@ -15,6 +15,7 @@ Windows 的按进程透明代理需要获取连接归属与底层数据包。Win
 | `cmd/appproxy` | 原生 GUI 入口与 Windows manifest、图标资源 |
 | `cmd/appproxyctl` | 命令行参数、进程列表及诊断入口 |
 | `internal/ui/app_windows.go` | 窗口消息循环、设置、规则、连接统计与引擎操作 |
+| `internal/ui/layout_windows.go` | 四个页面的控件可见性、布局和窗口尺寸适配 |
 | `internal/ui/process_view.go` | 全部进程列表和父子树模型、搜索及排序 |
 | `internal/ui/theme_windows.go` | Win32 控件绘制、主题、统计卡片、状态颜色 |
 | `internal/ui/tray_windows.go` | Shell 通知区域、后台驻留、菜单与退出生命周期 |

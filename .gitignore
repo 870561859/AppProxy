@@ -1,4 +1,8 @@
 /dist/
+/preview/
+/preview-redesign/
+/preview-v2/
+/preview-soft/
 /dist-*/
 /vendor/*.zip
 /AppProxyGo-x64.zip

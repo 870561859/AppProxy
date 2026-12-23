@@ -33,6 +33,11 @@ const (
 	idDiagnose
 	idReconnect
 	idViewMode
+	idNavApps
+	idNavProcesses
+	idNavSettings
+	idNavLogs
+	idChooseProcess
 )
 
 type startResult struct {
@@ -41,33 +46,36 @@ type startResult struct {
 	diagnostic bool
 }
 type app struct {
-	window, instance, font, titleFont, brush                                                 uintptr
-	dpi                                                                                      float64
-	admin                                                                                    bool
-	settings                                                                                 settings
-	title, subtitle, status, elevate, logo                                                   uintptr
-	processTitle, search, viewMode, refresh, tree, selection, addPID, addPath                uintptr
-	proxyTitle, proxyLabel, proxy, userLabel, user, passwordLabel, password, bypass, tlsName uintptr
-	ruleTitle, rulesList, ruleDetail, browse, remove, diagnose, reconnect, start, stop       uintptr
-	metricLabels, metricValues                                                               [4]uintptr
-	diagnostics, logTitle, logBox                                                            uintptr
-	theme                                                                                    desktopTheme
-	tray                                                                                     trayController
-	stateText                                                                                string
-	processes                                                                                map[uint32]process.Info
-	marked                                                                                   map[uint32]bool
-	handles                                                                                  map[uint32]uintptr
-	byHandle                                                                                 map[uintptr]uint32
-	rebuilding                                                                               bool
-	rules                                                                                    []rule
-	session                                                                                  *engine.Session
-	cancel                                                                                   context.CancelFunc
-	starting, stopping, closing                                                              bool
-	results                                                                                  chan startResult
-	logs                                                                                     chan string
-	logLines                                                                                 []string
-	lastRefresh                                                                              time.Time
-	lastStats                                                                                engine.Stats
+	window, instance, font, titleFont, brush                                                        uintptr
+	dpi                                                                                             float64
+	admin                                                                                           bool
+	settings                                                                                        settings
+	title, subtitle, status, elevate, logo                                                          uintptr
+	processTitle, search, viewMode, refresh, tree, selection, addPID, addPath                       uintptr
+	proxyTitle, proxyLabel, proxy, userLabel, user, passwordLabel, password, bypass, tlsName        uintptr
+	ruleTitle, rulesList, ruleDetail, browse, remove, diagnose, reconnect, start, stop              uintptr
+	metricLabels, metricValues                                                                      [4]uintptr
+	diagnostics, logTitle, logBox                                                                   uintptr
+	theme                                                                                           desktopTheme
+	tray                                                                                            trayController
+	stateText                                                                                       string
+	page                                                                                            int
+	nav                                                                                             [4]uintptr
+	pageTitle, pageDescription, emptyTitle, emptyDescription, chooseProcess, settingsNote, endpoint uintptr
+	processes                                                                                       map[uint32]process.Info
+	marked                                                                                          map[uint32]bool
+	handles                                                                                         map[uint32]uintptr
+	byHandle                                                                                        map[uintptr]uint32
+	rebuilding                                                                                      bool
+	rules                                                                                           []rule
+	session                                                                                         *engine.Session
+	cancel                                                                                          context.CancelFunc
+	starting, stopping, closing                                                                     bool
+	results                                                                                         chan startResult
+	logs                                                                                            chan string
+	logLines                                                                                        []string
+	lastRefresh                                                                                     time.Time
+	lastStats                                                                                       engine.Stats
 }
 
 var active *app
@@ -136,20 +144,20 @@ func Run(args []string) error {
 		}
 	}
 	a.instance, _, _ = core.NewProc("GetModuleHandleW").Call(0)
-	a.font = makeFont(13, false, a.dpi)
-	a.titleFont = makeFont(22, true, a.dpi)
+	a.font = makeFont(14, false, a.dpi)
+	a.titleFont = makeFont(20, true, a.dpi)
 	a.brush = solidBrush(colorBackground)
 	a.initTheme()
 	a.initIcons()
 	cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512)
 	className := w(classID)
-	class := windowClass{Size: uint32(unsafe.Sizeof(windowClass{})), Proc: syscall.NewCallback(windowProc), Instance: a.instance, Icon: a.tray.appIcon, SmallIcon: a.tray.smallIcon, Cursor: cursor, Background: a.brush, ClassName: className}
+	class := windowClass{Size: uint32(unsafe.Sizeof(windowClass{})), Style: 3, Proc: syscall.NewCallback(windowProc), Instance: a.instance, Icon: a.tray.appIcon, SmallIcon: a.tray.smallIcon, Cursor: cursor, Background: a.brush, ClassName: className}
 	atom, _, err := user32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&class)))
 	if atom == 0 {
 		return fmt.Errorf("注册窗口失败：%w", err)
 	}
 	active = a
-	a.window, _, err = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(className)), ptr(w("AppProxy 0.3.1 · 进程代理")), 0x00CF0000|0x02000000, 0x80000000, 0x80000000, uintptr(a.px(1060)), uintptr(a.px(760)), 0, 0, a.instance, 0)
+	a.window, _, err = user32.NewProc("CreateWindowExW").Call(0x02000000, uintptr(unsafe.Pointer(className)), ptr(w("AppProxy 0.4.0 · 进程代理")), 0x00CF0000|0x02000000, 0x80000000, 0x80000000, uintptr(a.px(1040)), uintptr(a.px(760)), 0, 0, a.instance, 0)
 	if a.window == 0 {
 		return fmt.Errorf("创建窗口失败：%w", err)
 	}
@@ -203,10 +211,22 @@ func (a *app) build() {
 	send.Call(a.logo, 0x0170, a.tray.appIcon, 0)
 	a.title = a.label("AppProxy")
 	send.Call(a.title, wmSetFont, a.titleFont, 1)
-	a.subtitle = a.label("进程级网络代理  ·  v0.3.1")
+	a.subtitle = a.label("应用级网络代理")
+	for i, label := range []string{"应用代理", "运行进程", "代理设置", "连接记录"} {
+		a.nav[i] = a.button(label, idNavApps+i)
+	}
+	a.pageTitle = a.label("")
+	send.Call(a.pageTitle, wmSetFont, a.titleFont, 1)
+	a.pageDescription = a.label("")
+	a.emptyTitle = a.control("STATIC", "添加第一个应用", 1, 0)
+	send.Call(a.emptyTitle, wmSetFont, a.theme.headingFont, 1)
+	a.emptyDescription = a.control("STATIC", "选择一个应用，连接交给 AppProxy", 1, 0)
+	a.chooseProcess = a.button("从进程添加", idChooseProcess)
+	a.settingsNote = a.label("代理地址需要提供 SOCKS5 服务。应用及其子进程的新连接将使用此设置。")
+	a.endpoint = a.label("")
 	a.status = a.control("STATIC", "", 1|0x200, 0)
 	a.elevate = a.button("管理员重启", idElevate)
-	a.processTitle = a.label("运行进程 · 全部进程")
+	a.processTitle = a.label("应用与进程")
 	send.Call(a.processTitle, wmSetFont, a.theme.headingFont, 1)
 	a.search = a.edit("", 0x0080, idSearch)
 	send.Call(a.search, 0x1501, 1, ptr(w("搜索进程名或 PID")))
@@ -221,9 +241,9 @@ func (a *app) build() {
 	send.Call(a.tree, 0x111D, 0, rgb(255, 255, 255))
 	send.Call(a.tree, 0x111E, 0, rgb(37, 47, 60))
 	a.selection = a.label("选择一个进程")
-	a.addPID = a.button("添加进程树", idAddPID)
-	a.addPath = a.button("添加程序路径", idAddPath)
-	a.proxyTitle = a.label("代理设置")
+	a.addPID = a.button("添加所选进程", idAddPID)
+	a.addPath = a.button("按程序路径添加", idAddPath)
+	a.proxyTitle = a.label("连接设置")
 	send.Call(a.proxyTitle, wmSetFont, a.theme.headingFont, 1)
 	a.proxyLabel = a.label("SOCKS5 地址")
 	a.proxy = a.edit(a.settings.Proxy, 0x0080, 0)
@@ -237,14 +257,15 @@ func (a *app) build() {
 	setChecked(a.tlsName, a.settings.ResolveTLSName)
 	a.ruleTitle = a.label("代理规则 · 自动包含子孙进程")
 	send.Call(a.ruleTitle, wmSetFont, a.theme.headingFont, 1)
-	a.rulesList = a.control("LISTBOX", "", wsTabStop|wsVScroll|wsHScroll|0x0001|0x0100, idRules)
+	a.rulesList = a.control("LISTBOX", "", wsTabStop|wsVScroll|0x0001|0x0100|0x0010|0x0040, idRules)
+	send.Call(a.rulesList, 0x01A0, 0, uintptr(a.px(70)))
 	a.ruleDetail = a.label("")
-	a.browse = a.button("选择 EXE", idBrowse)
+	a.browse = a.button("选择程序", idBrowse)
 	a.remove = a.button("移除规则", idRemove)
 	a.diagnose = a.button("规则诊断", idDiagnose)
 	a.start = a.button("启动代理", idStart)
 	a.stop = a.button("停止", idStop)
-	a.reconnect = a.button("重连旧连接", idReconnect)
+	a.reconnect = a.button("重新连接", idReconnect)
 	for i, name := range []string{"代理进程", "活动连接", "累计上传", "累计下载"} {
 		a.metricLabels[i] = a.label(name)
 		send.Call(a.metricLabels[i], wmSetFont, a.theme.smallFont, 1)
@@ -269,81 +290,6 @@ func (a *app) build() {
 	}
 }
 
-func (a *app) layout() {
-	if a.tree == 0 || a.window == 0 {
-		return
-	}
-	var client rect
-	user32.NewProc("GetClientRect").Call(a.window, uintptr(unsafe.Pointer(&client)))
-	w, h := int(float64(client.Right)/a.dpi), int(float64(client.Bottom)/a.dpi)
-	if w < 900 || h < 630 {
-		return
-	}
-	place := func(handle uintptr, x, y, width, height int) {
-		move(handle, a.px(x), a.px(y), a.px(width), a.px(height))
-	}
-	const margin, gap, pad = 14, 12, 12
-	a.theme.header = a.physicalRect(0, 0, w, 65)
-	a.theme.status = a.physicalRect(w-450, 18, 126, 28)
-	place(a.logo, 18, 16, 32, 32)
-	place(a.title, 61, 9, 235, 29)
-	place(a.subtitle, 62, 39, 300, 18)
-	place(a.status, w-447, 20, 120, 24)
-	place(a.start, w-314, 17, 96, 30)
-	place(a.stop, w-210, 17, 70, 30)
-	place(a.elevate, w-132, 17, 118, 30)
-	width := w - margin*2
-	a.theme.panels = []rect{a.physicalRect(margin, 77, width, 52)}
-	metricWidth := width / 4
-	for i := 0; i < 4; i++ {
-		x := margin + i*metricWidth
-		place(a.metricLabels[i], x+pad, 95, 78, 18)
-		place(a.metricValues[i], x+92, 87, metricWidth-104, 30)
-	}
-	bodyTop, bodyBottom := 141, h-136
-	leftWidth := int(float64(width-gap) * .55)
-	rightX := margin + leftWidth + gap
-	rightWidth := width - gap - leftWidth
-	a.theme.panels = append(a.theme.panels, a.physicalRect(margin, bodyTop, leftWidth, bodyBottom-bodyTop), a.physicalRect(rightX, bodyTop, rightWidth, bodyBottom-bodyTop))
-	lx, lw := margin+pad, leftWidth-2*pad
-	place(a.processTitle, lx, bodyTop+10, lw, 23)
-	place(a.search, lx, bodyTop+39, lw-184, 27)
-	place(a.viewMode, lx+lw-176, bodyTop+39, 112, 144)
-	place(a.refresh, lx+lw-56, bodyTop+39, 56, 27)
-	place(a.tree, lx, bodyTop+75, lw, bodyBottom-bodyTop-157)
-	place(a.selection, lx, bodyBottom-76, lw, 35)
-	place(a.addPID, lx, bodyBottom-35, (lw-8)/2, 26)
-	place(a.addPath, lx+(lw-8)/2+8, bodyBottom-35, (lw-8)/2, 26)
-	rx, rw := rightX+pad, rightWidth-2*pad
-	place(a.proxyTitle, rx, bodyTop+10, rw, 23)
-	place(a.proxyLabel, rx, bodyTop+40, 90, 20)
-	place(a.proxy, rx+93, bodyTop+36, rw-93, 27)
-	half := (rw - 10) / 2
-	place(a.userLabel, rx, bodyTop+72, half, 18)
-	place(a.passwordLabel, rx+half+10, bodyTop+72, half, 18)
-	place(a.user, rx, bodyTop+93, half, 26)
-	place(a.password, rx+half+10, bodyTop+93, half, 26)
-	place(a.bypass, rx, bodyTop+125, half, 23)
-	place(a.tlsName, rx+half+10, bodyTop+125, half, 23)
-	place(a.ruleTitle, rx, bodyTop+159, rw, 23)
-	place(a.rulesList, rx, bodyTop+187, rw, bodyBottom-bodyTop-267)
-	place(a.ruleDetail, rx, bodyBottom-75, rw, 33)
-	fourth := (rw - 18) / 4
-	for i, handle := range []uintptr{a.browse, a.remove, a.diagnose, a.reconnect} {
-		cw := fourth
-		if i == 3 {
-			cw = rw - i*(fourth+6)
-		}
-		place(handle, rx+i*(fourth+6), bodyBottom-35, cw, 26)
-	}
-	logTop := bodyBottom + 12
-	a.theme.panels = append(a.theme.panels, a.physicalRect(margin, logTop, width, h-logTop-12))
-	place(a.logTitle, margin+pad, logTop+8, 95, 21)
-	place(a.diagnostics, margin+pad+95, logTop+10, width-2*pad-95, 19)
-	place(a.logBox, margin+pad, logTop+33, width-2*pad, h-logTop-56)
-	user32.NewProc("InvalidateRect").Call(a.window, 0, 1)
-}
-
 func (a *app) currentSettings() settings {
 	return settings{Proxy: strings.TrimSpace(getText(a.proxy)), Username: getText(a.user), BypassLAN: checked(a.bypass), ResolveTLSName: checked(a.tlsName), Rules: a.rules}
 }
@@ -366,7 +312,7 @@ func (a *app) setState(message string) {
 	a.updateTray()
 	setText(a.status, message)
 	busy := a.starting || a.stopping || a.session != nil || a.closing
-	for _, h := range []uintptr{a.proxy, a.user, a.password, a.bypass, a.tlsName, a.addPID, a.addPath, a.browse, a.remove, a.diagnose} {
+	for _, h := range []uintptr{a.proxy, a.user, a.password, a.bypass, a.tlsName, a.chooseProcess, a.addPID, a.addPath, a.browse, a.remove, a.diagnose} {
 		enable(h, !busy)
 	}
 	enable(a.start, !busy)
@@ -374,7 +320,10 @@ func (a *app) setState(message string) {
 	enable(a.reconnect, a.session != nil && !a.stopping && !a.closing && a.session.PendingReconnects() > 0)
 	enable(a.elevate, !busy && !a.admin)
 	user32.NewProc("InvalidateRect").Call(a.status, 0, 1)
-	user32.NewProc("InvalidateRect").Call(a.window, 0, 1)
+	user32.NewProc("RedrawWindow").Call(a.window, 0, 0, 0x0001|0x0004|0x0080)
+	if a.pageTitle != 0 {
+		a.layout()
+	}
 }
 
 func (a *app) selectedPID() uint32 {
@@ -502,7 +451,7 @@ func (a *app) refreshProcesses(force bool) {
 			send.Call(a.tree, tvSelect, 5, h)
 		}
 	}
-	setText(a.processTitle, fmt.Sprintf("运行进程 · 显示 %d / %d · 代理标记 %d", len(a.handles), len(table), len(marked)))
+	setText(a.processTitle, fmt.Sprintf("运行进程  %d / %d", len(a.handles), len(table)))
 	if len(a.handles) != len(rows) {
 		a.appendLog(fmt.Sprintf("过程列表插入不完整：应显示 %d 个，已显示 %d 个", len(rows), len(a.handles)))
 	}
@@ -522,9 +471,10 @@ func (a *app) refreshRules() {
 		maxWidth = max(maxWidth, a.px(len([]rune(label))*9+24))
 	}
 	send.Call(a.rulesList, 0x0194, uintptr(maxWidth), 0)
-	setText(a.ruleTitle, fmt.Sprintf("代理规则 · %d 项 · 自动包含子孙进程", len(a.rules)))
+	setText(a.ruleTitle, fmt.Sprintf("代理应用  ·  %d 项", len(a.rules)))
 	a.showRule()
 	a.refreshProcesses(true)
+	a.layout()
 }
 func (a *app) showRule() {
 	index := listSelected(a.rulesList)
@@ -547,6 +497,7 @@ func (a *app) addRule(r rule) {
 		}
 	}
 	a.rules = append(a.rules, r)
+	a.page = 0
 	a.refreshRules()
 	send.Call(a.rulesList, lbSetSel, uintptr(len(a.rules)-1), 0)
 	a.showRule()
@@ -744,6 +695,12 @@ func (a *app) tick() {
 }
 func (a *app) command(id, notification uint16) {
 	switch int(id) {
+	case idNavApps, idNavProcesses, idNavSettings, idNavLogs:
+		a.page = int(id) - idNavApps
+		a.layout()
+	case idChooseProcess:
+		a.page = 1
+		a.layout()
 	case idSearch:
 		if notification == 0x0300 {
 			a.refreshProcesses(true)
@@ -801,6 +758,11 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 				return 0
 			}
 		case 0x0014: // WM_ERASEBKGND
+			if a.window != 0 {
+				var bounds rect
+				user32.NewProc("GetClientRect").Call(hwnd, uintptr(unsafe.Pointer(&bounds)))
+				fill(wparam, bounds, a.brush)
+			}
 			return 1
 		case 0x002B: // WM_DRAWITEM
 			if lparam != 0 && a.drawButton((*drawItemStruct)(unsafe.Pointer(lparam))) {
@@ -823,12 +785,14 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			}
 			return 0
 		case wmSize:
-			a.layout()
+			if wparam != 1 {
+				a.layout()
+			}
 			return 0
 		case wmGetMinMaxInfo:
 			if lparam != 0 {
 				info := (*minMaxInfo)(unsafe.Pointer(lparam))
-				info.MinTrack = point{int32(a.px(940)), int32(a.px(700))}
+				info.MinTrack = point{int32(a.px(900)), int32(a.px(680))}
 			}
 			return 0
 		case wmCommand:

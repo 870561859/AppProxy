@@ -102,9 +102,13 @@ type openFileName struct {
 	Reserved2, FlagsEx           uint32
 }
 
-func w(s string) *uint16          { p, _ := syscall.UTF16PtrFromString(s); return p }
-func ptr(p *uint16) uintptr       { return uintptr(unsafe.Pointer(p)) }
-func setText(h uintptr, s string) { user32.NewProc("SetWindowTextW").Call(h, ptr(w(s))) }
+func w(s string) *uint16    { p, _ := syscall.UTF16PtrFromString(s); return p }
+func ptr(p *uint16) uintptr { return uintptr(unsafe.Pointer(p)) }
+func setText(h uintptr, s string) {
+	if h != 0 && getText(h) != s {
+		user32.NewProc("SetWindowTextW").Call(h, ptr(w(s)))
+	}
+}
 func getText(h uintptr) string {
 	n, _, _ := user32.NewProc("GetWindowTextLengthW").Call(h)
 	buf := make([]uint16, n+1)
@@ -125,7 +129,7 @@ func move(h uintptr, x, y, width, height int) {
 	if height < 1 {
 		height = 1
 	}
-	user32.NewProc("MoveWindow").Call(h, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 1)
+	user32.NewProc("MoveWindow").Call(h, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0)
 }
 func checked(h uintptr) bool { r, _, _ := send.Call(h, checkGet, 0, 0); return r == 1 }
 func setChecked(h uintptr, value bool) {
@@ -157,17 +161,29 @@ func chooseEXE(owner uintptr) (string, error) {
 }
 
 func makeFont(height int, bold bool, dpi float64) uintptr {
-	weight := uintptr(400)
-	if bold {
-		weight = 600
+	// LOGFONT keeps the face name in the same allocation as the other settings.
+	// Avoid passing a temporary UTF-16 allocation as an untracked uintptr.
+	var spec struct {
+		Height, Width, Escapement, Orientation, Weight       int32
+		Italic, Underline, StrikeOut, Charset                byte
+		OutPrecision, ClipPrecision, Quality, PitchAndFamily byte
+		Face                                                 [32]uint16
 	}
-	h, _, _ := gdi.NewProc("CreateFontW").Call(uintptr(int32(-float64(height)*dpi)), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, ptr(w("Microsoft YaHei UI")))
+	spec.Height = -int32(float64(height) * dpi)
+	spec.Weight = 400
+	if bold {
+		spec.Weight = 600
+	}
+	spec.Charset, spec.Quality = 1, 5
+	face, _ := syscall.UTF16FromString("DengXian")
+	copy(spec.Face[:], face)
+	h, _, _ := gdi.NewProc("CreateFontIndirectW").Call(uintptr(unsafe.Pointer(&spec)))
 	return h
 }
 
 func (a *app) control(class, text string, style uint32, id int) uintptr {
 	var ex uintptr
-	if class == "EDIT" || class == "LISTBOX" || class == "SysTreeView32" {
+	if class == "SysTreeView32" {
 		style |= 0x00800000 // thin native border rather than a sunken client edge
 	}
 	h, _, _ := user32.NewProc("CreateWindowExW").Call(ex, ptr(w(class)), ptr(w(text)), uintptr(style|wsChild|wsVisible), 0, 0, 1, 1, a.window, uintptr(id), a.instance, 0)
