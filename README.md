@@ -78,3 +78,9 @@ AppProxyGo/
 ## 许可证
 
 自有源码及项目视觉资产采用 [MIT 许可证](LICENSE)。WinDivert 2.2.2 采用上游 LGPL v3 许可选项，发行包随附其许可证和对应源码。详情见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## ⭐ 支持一下
+
+如果 AppProxy 帮你解决了代理或联网问题，欢迎给项目点个小星星（Star）！你的支持是我继续维护和完善项目的动力，感谢！
+
+[前往 GitHub 点亮 Star](https://github.com/870561859/AppProxy)

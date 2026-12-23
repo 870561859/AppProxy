@@ -64,3 +64,7 @@ AppProxyGo 负责将选中应用的连接送入指定 SOCKS5 上游。上游代�
 配置默认保存在 `%APPDATA%\AppProxyGo\settings.json`，持久化程序路径、代理地址和选项。PID 规则仅本次运行有效，密码不写入设置文件。`APPPROXY_CONFIG_DIR` 环境变量可指定其他配置目录。
 
 运行记录用于本地界面诊断，显示 PID、目的地址和连接状态。TLS 域名解析仅读取可见握手信息，保持后续加密数据不变。
+
+## ⭐ 支持项目
+
+如果 AppProxy 对你有帮助，欢迎到 [GitHub 项目主页](https://github.com/870561859/AppProxy) 点个小星星（Star）。感谢你的支持！
