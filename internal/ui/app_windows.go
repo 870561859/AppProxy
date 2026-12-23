@@ -136,8 +136,8 @@ func Run(args []string) error {
 		}
 	}
 	a.instance, _, _ = core.NewProc("GetModuleHandleW").Call(0)
-	a.font = makeFont(15, false, a.dpi)
-	a.titleFont = makeFont(29, true, a.dpi)
+	a.font = makeFont(13, false, a.dpi)
+	a.titleFont = makeFont(22, true, a.dpi)
 	a.brush = solidBrush(colorBackground)
 	a.initTheme()
 	a.initIcons()
@@ -149,7 +149,7 @@ func Run(args []string) error {
 		return fmt.Errorf("注册窗口失败：%w", err)
 	}
 	active = a
-	a.window, _, err = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(className)), ptr(w("AppProxy 0.3.0 · 进程代理")), 0x00CF0000|0x02000000, 0x80000000, 0x80000000, uintptr(a.px(1240)), uintptr(a.px(905)), 0, 0, a.instance, 0)
+	a.window, _, err = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(className)), ptr(w("AppProxy 0.3.1 · 进程代理")), 0x00CF0000|0x02000000, 0x80000000, 0x80000000, uintptr(a.px(1060)), uintptr(a.px(760)), 0, 0, a.instance, 0)
 	if a.window == 0 {
 		return fmt.Errorf("创建窗口失败：%w", err)
 	}
@@ -203,7 +203,7 @@ func (a *app) build() {
 	send.Call(a.logo, 0x0170, a.tray.appIcon, 0)
 	a.title = a.label("AppProxy")
 	send.Call(a.title, wmSetFont, a.titleFont, 1)
-	a.subtitle = a.label("进程级网络代理  ·  v0.3.0")
+	a.subtitle = a.label("进程级网络代理  ·  v0.3.1")
 	a.status = a.control("STATIC", "", 1|0x200, 0)
 	a.elevate = a.button("管理员重启", idElevate)
 	a.processTitle = a.label("运行进程 · 全部进程")
@@ -216,7 +216,7 @@ func (a *app) build() {
 	send.Call(a.viewMode, 0x0143, 0, ptr(w("父子进程树")))
 	send.Call(a.viewMode, 0x014E, 0, 0)
 	a.tree = a.control("SysTreeView32", "", wsTabStop|wsVScroll|0x0001|0x0002|0x0004|0x0020, idTree)
-	send.Call(a.tree, 0x111B, uintptr(a.px(26)), 0)
+	send.Call(a.tree, 0x111B, uintptr(a.px(22)), 0)
 	syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowTheme").Call(a.tree, ptr(w("Explorer")), 0)
 	send.Call(a.tree, 0x111D, 0, rgb(255, 255, 255))
 	send.Call(a.tree, 0x111E, 0, rgb(37, 47, 60))
@@ -276,76 +276,71 @@ func (a *app) layout() {
 	var client rect
 	user32.NewProc("GetClientRect").Call(a.window, uintptr(unsafe.Pointer(&client)))
 	w, h := int(float64(client.Right)/a.dpi), int(float64(client.Bottom)/a.dpi)
-	if w < 995 || h < 765 {
+	if w < 900 || h < 630 {
 		return
 	}
 	place := func(handle uintptr, x, y, width, height int) {
 		move(handle, a.px(x), a.px(y), a.px(width), a.px(height))
 	}
-	const margin, gap, pad = 20, 16, 17
-	a.theme.header = a.physicalRect(0, 0, w, 99)
-	a.theme.status = a.physicalRect(w-558, 30, 162, 38)
-	place(a.logo, 26, 24, 48, 48)
-	place(a.title, 87, 17, 330, 40)
-	place(a.subtitle, 88, 58, 430, 24)
-	place(a.status, w-550, 33, 146, 32)
-	place(a.start, w-382, 30, 112, 38)
-	place(a.stop, w-260, 30, 88, 38)
-	place(a.elevate, w-162, 30, 142, 38)
+	const margin, gap, pad = 14, 12, 12
+	a.theme.header = a.physicalRect(0, 0, w, 65)
+	a.theme.status = a.physicalRect(w-450, 18, 126, 28)
+	place(a.logo, 18, 16, 32, 32)
+	place(a.title, 61, 9, 235, 29)
+	place(a.subtitle, 62, 39, 300, 18)
+	place(a.status, w-447, 20, 120, 24)
+	place(a.start, w-314, 17, 96, 30)
+	place(a.stop, w-210, 17, 70, 30)
+	place(a.elevate, w-132, 17, 118, 30)
 	width := w - margin*2
-	a.theme.panels = nil
-	metricWidth := (width - 3*gap) / 4
+	a.theme.panels = []rect{a.physicalRect(margin, 77, width, 52)}
+	metricWidth := width / 4
 	for i := 0; i < 4; i++ {
-		x := margin + i*(metricWidth+gap)
-		cw := metricWidth
-		if i == 3 {
-			cw = w - margin - x
-		}
-		a.theme.panels = append(a.theme.panels, a.physicalRect(x, 115, cw, 84))
-		place(a.metricLabels[i], x+pad, 127, cw-2*pad, 21)
-		place(a.metricValues[i], x+pad, 150, cw-2*pad, 38)
+		x := margin + i*metricWidth
+		place(a.metricLabels[i], x+pad, 95, 78, 18)
+		place(a.metricValues[i], x+92, 87, metricWidth-104, 30)
 	}
-	bodyTop, bodyBottom := 215, h-176
+	bodyTop, bodyBottom := 141, h-136
 	leftWidth := int(float64(width-gap) * .55)
 	rightX := margin + leftWidth + gap
 	rightWidth := width - gap - leftWidth
 	a.theme.panels = append(a.theme.panels, a.physicalRect(margin, bodyTop, leftWidth, bodyBottom-bodyTop), a.physicalRect(rightX, bodyTop, rightWidth, bodyBottom-bodyTop))
 	lx, lw := margin+pad, leftWidth-2*pad
-	place(a.processTitle, lx, bodyTop+14, lw, 29)
-	place(a.search, lx, bodyTop+49, lw-218, 32)
-	place(a.viewMode, lx+lw-210, bodyTop+49, 126, 150)
-	place(a.refresh, lx+lw-76, bodyTop+49, 76, 32)
-	place(a.tree, lx, bodyTop+90, lw, bodyBottom-bodyTop-189)
-	place(a.selection, lx, bodyBottom-94, lw, 42)
-	place(a.addPID, lx, bodyBottom-43, (lw-10)/2, 32)
-	place(a.addPath, lx+(lw-10)/2+10, bodyBottom-43, (lw-10)/2, 32)
+	place(a.processTitle, lx, bodyTop+10, lw, 23)
+	place(a.search, lx, bodyTop+39, lw-184, 27)
+	place(a.viewMode, lx+lw-176, bodyTop+39, 112, 144)
+	place(a.refresh, lx+lw-56, bodyTop+39, 56, 27)
+	place(a.tree, lx, bodyTop+75, lw, bodyBottom-bodyTop-157)
+	place(a.selection, lx, bodyBottom-76, lw, 35)
+	place(a.addPID, lx, bodyBottom-35, (lw-8)/2, 26)
+	place(a.addPath, lx+(lw-8)/2+8, bodyBottom-35, (lw-8)/2, 26)
 	rx, rw := rightX+pad, rightWidth-2*pad
-	place(a.proxyTitle, rx, bodyTop+14, rw, 29)
-	place(a.proxyLabel, rx, bodyTop+49, rw, 22)
-	place(a.proxy, rx, bodyTop+72, rw, 32)
-	half := (rw - 12) / 2
-	place(a.userLabel, rx, bodyTop+111, half, 22)
-	place(a.passwordLabel, rx+half+12, bodyTop+111, half, 22)
-	place(a.user, rx, bodyTop+133, half, 32)
-	place(a.password, rx+half+12, bodyTop+133, half, 32)
-	place(a.bypass, rx, bodyTop+173, half, 26)
-	place(a.tlsName, rx+half+12, bodyTop+173, half, 26)
-	place(a.ruleTitle, rx, bodyTop+211, rw, 27)
-	place(a.rulesList, rx, bodyTop+242, rw, bodyBottom-bodyTop-330)
-	place(a.ruleDetail, rx, bodyBottom-86, rw, 36)
-	fourth := (rw - 21) / 4
+	place(a.proxyTitle, rx, bodyTop+10, rw, 23)
+	place(a.proxyLabel, rx, bodyTop+40, 90, 20)
+	place(a.proxy, rx+93, bodyTop+36, rw-93, 27)
+	half := (rw - 10) / 2
+	place(a.userLabel, rx, bodyTop+72, half, 18)
+	place(a.passwordLabel, rx+half+10, bodyTop+72, half, 18)
+	place(a.user, rx, bodyTop+93, half, 26)
+	place(a.password, rx+half+10, bodyTop+93, half, 26)
+	place(a.bypass, rx, bodyTop+125, half, 23)
+	place(a.tlsName, rx+half+10, bodyTop+125, half, 23)
+	place(a.ruleTitle, rx, bodyTop+159, rw, 23)
+	place(a.rulesList, rx, bodyTop+187, rw, bodyBottom-bodyTop-267)
+	place(a.ruleDetail, rx, bodyBottom-75, rw, 33)
+	fourth := (rw - 18) / 4
 	for i, handle := range []uintptr{a.browse, a.remove, a.diagnose, a.reconnect} {
 		cw := fourth
 		if i == 3 {
-			cw = rw - i*(fourth+7)
+			cw = rw - i*(fourth+6)
 		}
-		place(handle, rx+i*(fourth+7), bodyBottom-43, cw, 32)
+		place(handle, rx+i*(fourth+6), bodyBottom-35, cw, 26)
 	}
-	logTop := bodyBottom + 14
-	a.theme.panels = append(a.theme.panels, a.physicalRect(margin, logTop, width, h-logTop-16))
-	place(a.logTitle, margin+pad, logTop+10, 130, 25)
-	place(a.diagnostics, margin+pad+130, logTop+13, width-2*pad-130, 24)
-	place(a.logBox, margin+pad, logTop+39, width-2*pad, h-logTop-70)
+	logTop := bodyBottom + 12
+	a.theme.panels = append(a.theme.panels, a.physicalRect(margin, logTop, width, h-logTop-12))
+	place(a.logTitle, margin+pad, logTop+8, 95, 21)
+	place(a.diagnostics, margin+pad+95, logTop+10, width-2*pad-95, 19)
+	place(a.logBox, margin+pad, logTop+33, width-2*pad, h-logTop-56)
 	user32.NewProc("InvalidateRect").Call(a.window, 0, 1)
 }
 
@@ -833,7 +828,7 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		case wmGetMinMaxInfo:
 			if lparam != 0 {
 				info := (*minMaxInfo)(unsafe.Pointer(lparam))
-				info.MinTrack = point{int32(a.px(1040)), int32(a.px(850))}
+				info.MinTrack = point{int32(a.px(940)), int32(a.px(700))}
 			}
 			return 0
 		case wmCommand:

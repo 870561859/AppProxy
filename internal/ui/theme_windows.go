@@ -54,10 +54,10 @@ func (a *app) initTheme() {
 	for i, c := range []uintptr{rgb(59, 73, 98), colorActive, colorAmber, colorError} {
 		t.statusBrush[i] = solidBrush(c)
 	}
-	t.headingFont = makeFont(17, true, a.dpi)
-	t.metricFont = makeFont(26, true, a.dpi)
-	t.smallFont = makeFont(14, false, a.dpi)
-	t.logFont = makeFont(14, false, a.dpi)
+	t.headingFont = makeFont(14, true, a.dpi)
+	t.metricFont = makeFont(19, true, a.dpi)
+	t.smallFont = makeFont(12, false, a.dpi)
+	t.logFont = makeFont(12, false, a.dpi)
 }
 
 func stateColor(state trayState) uintptr {
@@ -105,10 +105,10 @@ func (a *app) paint() {
 	fill(dc, bounds, a.brush)
 	fill(dc, a.theme.header, a.theme.headerBrush)
 	for _, panel := range a.theme.panels {
-		rounded(dc, panel, a.px(17), colorCard, colorLine)
+		rounded(dc, panel, a.px(9), colorCard, colorLine)
 	}
 	c := stateColor(a.tray.state)
-	rounded(dc, a.theme.status, a.px(18), c, c)
+	rounded(dc, a.theme.status, a.px(10), c, c)
 }
 
 func (a *app) colorControl(dc, handle uintptr) uintptr {
@@ -181,7 +181,7 @@ func (a *app) drawButton(d *drawItemStruct) bool {
 	r.Top++
 	r.Right--
 	r.Bottom--
-	rounded(d.DC, r, a.px(10), bg, border)
+	rounded(d.DC, r, a.px(7), bg, border)
 	old, _, _ := gdi.NewProc("SelectObject").Call(d.DC, a.font)
 	gdi.NewProc("SetBkMode").Call(d.DC, 1)
 	gdi.NewProc("SetTextColor").Call(d.DC, text)

@@ -97,7 +97,7 @@ func icoHandle(data []byte, wanted int) uintptr {
 
 func (a *app) initIcons() {
 	t := &a.tray
-	t.appIcon = icoHandle(appIconData, a.px(48))
+	t.appIcon = icoHandle(appIconData, a.px(32))
 	t.smallIcon = icoHandle(appIconData, a.px(16))
 	for _, icon := range []uintptr{t.appIcon, t.smallIcon} {
 		if icon != 0 {

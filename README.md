@@ -2,7 +2,7 @@
 
 # AppProxy
 
-**Windows 进程级网络代理 · Go 原生实现 · v0.3.0**
+**Windows 进程级网络代理 · Go 原生实现 · v0.3.1**
 
 AppProxy 是通用的 Windows 进程代理工具，可按需为指定程序配置代理，例如 Antigravity（反重力）、ChatGPT、Codex、VS Code、浏览器及其他桌面应用。如果应用无法顺利使用系统代理，或者你希望关闭系统代理和全局 TUN，可以通过 AppProxy 按进程选择需要代理的应用。
 
