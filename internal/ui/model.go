@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,18 @@ type rule struct {
 	Name    string `json:"-"`
 }
 
+// A selected application is persistent by default. A temporary rule must be
+// explicitly requested, and keeps the process creation time to reject PID reuse.
+func selectedApplicationRule(pid uint32, created int64, name, path string, temporary bool) (rule, error) {
+	if temporary {
+		return rule{PID: pid, Created: created, Name: name}, nil
+	}
+	if !filepath.IsAbs(path) {
+		return rule{}, fmt.Errorf("无法获取程序完整路径，请重新选择程序，或勾选「仅本次进程」")
+	}
+	return rule{Path: filepath.Clean(path)}, nil
+}
+
 type settings struct {
 	Proxy          string `json:"proxy"`
 	Username       string `json:"username,omitempty"`
@@ -22,9 +35,14 @@ type settings struct {
 	Rules          []rule `json:"rules"`
 }
 
+var configDir string
+
 func settingsPath() string {
 	if override := os.Getenv("APPPROXY_CONFIG_DIR"); override != "" {
 		return filepath.Join(override, "settings.json")
+	}
+	if configDir != "" {
+		return filepath.Join(configDir, "settings.json")
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {

@@ -174,8 +174,8 @@ func makeFont(height int, bold bool, dpi float64) uintptr {
 	if bold {
 		spec.Weight = 600
 	}
-	spec.Charset, spec.Quality = 1, 5
-	face, _ := syscall.UTF16FromString("DengXian")
+	spec.Charset, spec.Quality = 1, 6
+	face, _ := syscall.UTF16FromString("Microsoft YaHei UI")
 	copy(spec.Face[:], face)
 	h, _, _ := gdi.NewProc("CreateFontIndirectW").Call(uintptr(unsafe.Pointer(&spec)))
 	return h
@@ -183,9 +183,6 @@ func makeFont(height int, bold bool, dpi float64) uintptr {
 
 func (a *app) control(class, text string, style uint32, id int) uintptr {
 	var ex uintptr
-	if class == "SysTreeView32" {
-		style |= 0x00800000 // thin native border rather than a sunken client edge
-	}
 	h, _, _ := user32.NewProc("CreateWindowExW").Call(ex, ptr(w(class)), ptr(w(text)), uintptr(style|wsChild|wsVisible), 0, 0, 1, 1, a.window, uintptr(id), a.instance, 0)
 	if h != 0 {
 		send.Call(h, wmSetFont, a.font, 1)

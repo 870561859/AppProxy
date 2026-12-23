@@ -10,8 +10,8 @@ var (
 	colorBackground = rgb(255, 255, 255)
 	colorCard       = rgb(255, 255, 255)
 	colorHeader     = rgb(247, 248, 251)
-	colorText       = rgb(35, 39, 51)
-	colorMuted      = rgb(133, 139, 155)
+	colorText       = rgb(24, 35, 56)
+	colorMuted      = rgb(96, 111, 132)
 	colorLine       = rgb(235, 237, 243)
 	colorAccent     = rgb(104, 87, 224)
 	colorActive     = rgb(16, 147, 98)
@@ -21,12 +21,20 @@ var (
 )
 
 type desktopTheme struct {
-	inputs                                      []rect
+	filter, search                              rect
+	processHeader                               rect
+	appIcons                                    map[string]uintptr
+	inputs                                      []inputFrame
 	cardBrush, headerBrush, logBrush            uintptr
 	statusBrush                                 [4]uintptr
 	headingFont, metricFont, smallFont, logFont uintptr
 	header, status                              rect
 	panels                                      []rect
+}
+
+type inputFrame struct {
+	bounds rect
+	window uintptr
 }
 
 type paintStruct struct {
@@ -57,10 +65,15 @@ func (a *app) initTheme() {
 	for i, c := range []uintptr{rgb(237, 239, 245), rgb(231, 246, 239), rgb(255, 245, 224), rgb(253, 235, 238)} {
 		t.statusBrush[i] = solidBrush(c)
 	}
-	t.headingFont = makeFont(14, true, a.dpi)
-	t.metricFont = makeFont(21, true, a.dpi)
-	t.smallFont = makeFont(13, false, a.dpi)
-	t.logFont = makeFont(13, false, a.dpi)
+	t.appIcons = make(map[string]uintptr)
+	t.createFonts(a.dpi)
+}
+
+func (t *desktopTheme) createFonts(dpi float64) {
+	t.headingFont = makeFont(16, true, dpi)
+	t.metricFont = makeFont(24, true, dpi)
+	t.smallFont = makeFont(14, false, dpi)
+	t.logFont = makeFont(14, false, dpi)
 }
 
 func stateColor(state trayState) uintptr {
@@ -69,6 +82,11 @@ func stateColor(state trayState) uintptr {
 
 func (a *app) releaseTheme() {
 	t := &a.theme
+	for _, icon := range t.appIcons {
+		if icon != 0 {
+			user32.NewProc("DestroyIcon").Call(icon)
+		}
+	}
 	for _, h := range append([]uintptr{t.cardBrush, t.headerBrush, t.logBrush, t.headingFont, t.metricFont, t.smallFont, t.logFont}, t.statusBrush[:]...) {
 		if h != 0 {
 			gdi.NewProc("DeleteObject").Call(h)
@@ -110,8 +128,26 @@ func (a *app) paint() {
 	for _, panel := range a.theme.panels {
 		rounded(dc, panel, a.px(12), colorLog, colorLine)
 	}
+	// A quiet accent line separates navigation from the workspace.
+	lineBrush := solidBrush(colorLine)
+	fill(dc, a.physicalRect(163, 0, 1, int(float64(bounds.Bottom)/a.dpi)), lineBrush)
+	gdi.NewProc("DeleteObject").Call(lineBrush)
+	focus, _, _ := user32.NewProc("GetFocus").Call()
 	for _, input := range a.theme.inputs {
-		rounded(dc, input, a.px(12), colorCard, rgb(220, 224, 233))
+		border := rgb(220, 224, 233)
+		if input.window == focus {
+			border = colorAccent
+		}
+		rounded(dc, input.bounds, a.px(12), colorCard, border)
+	}
+	if a.theme.filter.Right != 0 {
+		rounded(dc, a.theme.filter, a.px(12), colorLog, colorLog)
+	}
+	if a.theme.search.Right != 0 {
+		a.drawSearchIcon(dc, a.theme.search)
+	}
+	if a.theme.processHeader.Right != 0 {
+		a.drawProcessHeader(dc)
 	}
 	fill(dc, a.theme.status, a.theme.statusBrush[a.tray.state])
 	if a.page == 0 && len(a.rules) == 0 {
@@ -136,7 +172,7 @@ func (a *app) colorControl(dc, handle uintptr) uintptr {
 		brush = a.theme.statusBrush[a.tray.state]
 	case a.logBox:
 		textColor, bg, brush = colorText, colorLog, a.theme.logBrush
-	case a.selection, a.ruleDetail, a.proxyLabel, a.userLabel, a.passwordLabel, a.diagnostics, a.pageDescription, a.emptyDescription, a.settingsNote, a.endpoint:
+	case a.processTitle, a.selection, a.ruleDetail, a.proxyLabel, a.userLabel, a.passwordLabel, a.diagnostics, a.pageDescription, a.emptyDescription, a.settingsNote, a.endpoint:
 		textColor = colorMuted
 	default:
 		for _, h := range a.metricLabels {
@@ -195,7 +231,10 @@ func (a *app) drawButton(d *drawItemStruct) bool {
 		}
 	} else {
 		if d.ID == idAddPID && !disabled {
-			bg, border, text = rgb(229, 235, 255), rgb(190, 204, 251), colorAccent
+			bg, border, text = colorAccent, colorAccent, rgb(255, 255, 255)
+		}
+		if d.ID == idChooseProcess && !disabled {
+			bg, border, text = rgb(241, 238, 255), rgb(241, 238, 255), colorAccent
 		}
 		if disabled {
 			bg, border, text = rgb(245, 247, 250), rgb(229, 234, 241), rgb(150, 163, 181)
@@ -204,6 +243,24 @@ func (a *app) drawButton(d *drawItemStruct) bool {
 	if pressed && !disabled {
 		bg = rgb(210, 221, 242)
 		text = colorText
+	}
+	if d.ID == idViewMode || d.ID == idViewTree {
+		outer = a.theme.logBrush
+		selected := (d.ID == idViewTree) == a.hierarchy
+		bg, border, text = colorLog, colorLog, colorMuted
+		if selected {
+			bg, border, text = colorCard, colorLine, colorText
+		}
+	}
+	if !disabled && !pressed && a.hotButton == d.Window {
+		if d.ID == idStart || d.ID == idAddPID {
+			bg, border = rgb(88, 71, 202), rgb(88, 71, 202)
+		} else if d.ID != idStop {
+			bg = rgb(239, 237, 251)
+		}
+	}
+	if d.State&0x10 != 0 && d.State&0x200 == 0 && !disabled {
+		border = colorAccent
 	}
 	fill(d.DC, d.Bounds, outer)
 	r := d.Bounds
@@ -216,12 +273,15 @@ func (a *app) drawButton(d *drawItemStruct) bool {
 	gdi.NewProc("SetBkMode").Call(d.DC, 1)
 	gdi.NewProc("SetTextColor").Call(d.DC, text)
 	label := getText(d.Window)
-	user32.NewProc("DrawTextW").Call(d.DC, ptr(w(label)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), 0x1|0x4|0x20|0x800)
-	gdi.NewProc("SelectObject").Call(d.DC, old)
-	if d.State&0x10 != 0 && d.State&0x200 == 0 && !disabled {
-		focus := rect{r.Left + 4, r.Top + 4, r.Right - 4, r.Bottom - 4}
-		user32.NewProc("DrawFocusRect").Call(d.DC, uintptr(unsafe.Pointer(&focus)))
+	flags := uintptr(0x1 | 0x4 | 0x20 | 0x800)
+	textRect := r
+	if d.ID >= idNavApps && d.ID <= idNavLogs {
+		a.drawNavigationIcon(d.DC, int(d.ID)-idNavApps, int(r.Left)+a.px(18), int(r.Top)+a.px(11), text)
+		textRect.Left += int32(a.px(48))
+		flags &^= 1
 	}
+	user32.NewProc("DrawTextW").Call(d.DC, ptr(w(label)), ^uintptr(0), uintptr(unsafe.Pointer(&textRect)), flags)
+	gdi.NewProc("SelectObject").Call(d.DC, old)
 	return true
 }
 
@@ -247,16 +307,26 @@ func (a *app) drawRule(d *drawItemStruct) {
 		gdi.NewProc("DeleteObject").Call(brush)
 	}
 	left, top := int(bounds.Left), int(bounds.Top)
-	user32.NewProc("DrawIconEx").Call(d.DC, uintptr(left+a.px(16)), uintptr(top+a.px(19)), a.tray.appIcon, uintptr(a.px(30)), uintptr(a.px(30)), 0, 0, 3)
+	rounded(d.DC, rect{bounds.Left + int32(a.px(12)), bounds.Top + int32(a.px(17)), bounds.Left + int32(a.px(58)), bounds.Top + int32(a.px(63))}, a.px(14), rgb(244, 246, 251), rgb(244, 246, 251))
+	user32.NewProc("DrawIconEx").Call(d.DC, uintptr(left+a.px(19)), uintptr(top+a.px(24)), a.ruleIcon(r), uintptr(a.px(32)), uintptr(a.px(32)), 0, 0, 3)
 	name, detail := filepath.Base(r.Path), r.Path
+	if r.Path != "" {
+		detail = a.permanentRuleStatus(r.Path)
+	}
+	badge, badgeBG, badgeColor := "长期规则", rgb(238, 234, 255), colorAccent
 	if r.PID != 0 {
 		name = r.Name
-		detail = fmt.Sprintf("PID %d   ·   包含子进程", r.PID)
+		detail = fmt.Sprintf("PID %d   ·   仅本次进程及其子进程", r.PID)
+		badge, badgeBG, badgeColor = "临时规则", rgb(255, 246, 226), rgb(151, 104, 20)
 	}
-	textBounds := rect{int32(left + a.px(61)), int32(top + a.px(13)), bounds.Right - int32(a.px(18)), int32(top + a.px(35))}
+	badgeBounds := rect{bounds.Right - int32(a.px(94)), bounds.Top + int32(a.px(17)), bounds.Right - int32(a.px(14)), bounds.Top + int32(a.px(43))}
+	rounded(d.DC, badgeBounds, a.px(10), badgeBG, badgeBG)
+	drawTextAt(d.DC, a.theme.smallFont, badge, badgeBounds, badgeColor, 0x1|0x4)
+	textBounds := rect{int32(left + a.px(74)), int32(top + a.px(14)), bounds.Right - int32(a.px(108)), int32(top + a.px(39))}
 	drawTextAt(d.DC, a.theme.headingFont, name, textBounds, colorText, 0)
-	textBounds.Top = int32(top + a.px(39))
-	textBounds.Bottom = int32(top + a.px(60))
+	textBounds.Top = int32(top + a.px(45))
+	textBounds.Bottom = int32(top + a.px(69))
+	textBounds.Right = bounds.Right - int32(a.px(20))
 	drawTextAt(d.DC, a.theme.smallFont, detail, textBounds, colorMuted, 0)
 	line := rect{bounds.Left + int32(a.px(60)), bounds.Bottom - 1, bounds.Right - int32(a.px(16)), bounds.Bottom}
 	brush := solidBrush(colorLine)

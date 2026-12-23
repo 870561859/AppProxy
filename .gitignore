@@ -3,9 +3,12 @@
 /preview-redesign/
 /preview-v2/
 /preview-soft/
+/preview-next/
 /dist-*/
 /vendor/*.zip
 /AppProxyGo-x64.zip
 /AppProxyGo-source.zip
 /AppProxyGo-release/
 *.test.exe
+/preview-design/
+/preview-table/

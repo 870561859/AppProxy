@@ -2,9 +2,9 @@
 
 # AppProxy — Windows 进程代理
 
-**Windows 进程级网络代理 · Go 原生实现 · v0.4.0**
+**Windows 进程级网络代理 · Go 原生实现 · v0.5.0**
 
-[**下载 Windows x64 版**](https://github.com/870561859/AppProxy/releases/download/v0.4.0/AppProxyGo-0.4.0-x64.zip) · [使用帮助](docs/USER_GUIDE.md) · [更新记录](CHANGELOG.md) · [所有版本](https://github.com/870561859/AppProxy/releases)
+[**下载 Windows x64 版**](https://github.com/870561859/AppProxy/releases/download/v0.5.0/AppProxyGo-0.5.0-x64.zip) · [使用帮助](docs/USER_GUIDE.md) · [更新记录](CHANGELOG.md) · [所有版本](https://github.com/870561859/AppProxy/releases)
 
 AppProxy 是通用的 Windows 进程代理工具，可按需为指定程序配置代理，例如 Antigravity（反重力）、ChatGPT、Codex、VS Code、浏览器及其他桌面应用。如果应用无法顺利使用系统代理，或者你希望关闭系统代理和全局 TUN，可以通过 AppProxy 按进程选择需要代理的应用。
 
@@ -30,9 +30,11 @@ AppProxyGo 采用 Go 原生 Win32 界面和自行实现的用户态代理内核�
 
 1. 确认已有 SOCKS5 服务，例如 Clash 的混合端口 `127.0.0.1:7890`，保持其监听。
 2. 解压 Windows x64 发行包，打开 `AppProxyGo.exe`。启动代理需要管理员权限。
-3. 在「应用代理」点击「从进程添加」，搜索名称或 PID，添加所选进程或程序路径；也可以点击「选择程序」直接添加 EXE 文件。
+3. 在「应用代理」点击「从进程添加」，搜索名称或 PID，点击「添加应用」（默认保存为长期规则）；也可以点击「选择程序」直接添加 EXE 文件。
 4. 在「代理设置」填写 SOCKS5 地址，点击右上角「启动代理」。首页显示连接与流量统计，「连接记录」可查看日志。关闭窗口可以隐藏至系统托盘，绿色托盘图标表示代理正在运行。
 5. 通过托盘菜单停止代理或真正退出程序。
+
+进程列表默认显示进程树，可切换「全部」平铺视图。默认按 EXE 完整路径保存长期规则，应用重启、PID 改变后自动匹配。若只想代理当前进程，在「运行进程」勾选「仅本次进程（临时）」后添加。
 
 ## 核心能力
 

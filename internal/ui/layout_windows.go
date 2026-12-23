@@ -21,10 +21,27 @@ func (a *app) layout() {
 		return
 	}
 	a.theme.inputs = nil
+	a.theme.filter = rect{}
+	a.theme.search = rect{}
+	a.theme.processHeader = rect{}
 	place := func(handle uintptr, x, y, width, height int) {
 		if handle == a.search || handle == a.proxy || handle == a.user || handle == a.password {
-			a.theme.inputs = append(a.theme.inputs, a.physicalRect(x, y, width, height))
-			x, y, width, height = x+10, y+7, width-20, height-14
+			a.theme.inputs = append(a.theme.inputs, inputFrame{a.physicalRect(x, y, width, height), handle})
+			inset := 12
+			if handle == a.search {
+				a.theme.search = a.physicalRect(x, y, width, height)
+				inset = 36
+			}
+			x, y, width, height = x+inset, y+8, width-inset-12, height-16
+		}
+		if handle == a.tree || handle == a.logBox {
+			a.theme.inputs = append(a.theme.inputs, inputFrame{a.physicalRect(x, y, width, height), handle})
+			if handle == a.tree {
+				a.theme.processHeader = a.physicalRect(x+10, y+4, width-20, 34)
+				x, y, width, height = x+10, y+40, width-20, height-50
+			} else {
+				x, y, width, height = x+10, y+10, width-20, height-20
+			}
 		}
 		move(handle, a.px(x), a.px(y), a.px(width), a.px(height))
 	}
@@ -32,7 +49,7 @@ func (a *app) layout() {
 	// remain visible while a running session continues independently of the page.
 	pages := [][]uintptr{
 		{a.ruleTitle, a.rulesList, a.ruleDetail, a.browse, a.remove, a.chooseProcess, a.emptyTitle, a.emptyDescription, a.reconnect},
-		{a.processTitle, a.search, a.viewMode, a.refresh, a.tree, a.selection, a.addPID, a.addPath},
+		{a.processTitle, a.search, a.viewMode, a.viewTree, a.refresh, a.tree, a.selection, a.addPID, a.temporary},
 		{a.proxyTitle, a.proxyLabel, a.proxy, a.userLabel, a.user, a.passwordLabel, a.password, a.bypass, a.tlsName, a.settingsNote, a.diagnose},
 		{a.logTitle, a.logBox, a.diagnostics},
 	}
@@ -98,24 +115,26 @@ func (a *app) layout() {
 		place(a.emptyTitle, x, center+50, width, 26)
 		place(a.emptyDescription, x, center+84, width, 24)
 	case 1:
-		place(a.processTitle, x, 116, width, 25)
-		place(a.search, x, 154, width-210, 33)
-		place(a.viewMode, w-230, 154, 126, 160)
-		place(a.refresh, w-94, 154, 64, 33)
-		place(a.tree, x, 200, width, bottom-291)
+		place(a.search, x, 116, width-300, 38)
+		a.theme.filter = a.physicalRect(w-316, 116, 196, 38)
+		place(a.viewMode, w-312, 120, 88, 30)
+		place(a.viewTree, w-222, 120, 98, 30)
+		place(a.refresh, w-108, 116, 80, 38)
+		place(a.processTitle, x, 172, width, 23)
+		place(a.tree, x, 207, width, bottom-298)
 		place(a.selection, x, bottom-83, width, 40)
 		place(a.addPID, x, bottom-34, 145, 33)
-		place(a.addPath, x+155, bottom-34, 155, 33)
+		place(a.temporary, x+164, bottom-34, 230, 33)
 	case 2:
 		formWidth := min(width, 530)
 		place(a.proxyTitle, x, 116, formWidth, 27)
 		place(a.proxyLabel, x, 155, formWidth, 22)
-		place(a.proxy, x, 182, formWidth, 35)
+		place(a.proxy, x, 182, formWidth, 38)
 		half := (formWidth - 18) / 2
 		place(a.userLabel, x, 234, half, 22)
 		place(a.passwordLabel, x+half+18, 234, half, 22)
-		place(a.user, x, 261, half, 34)
-		place(a.password, x+half+18, 261, half, 34)
+		place(a.user, x, 261, half, 38)
+		place(a.password, x+half+18, 261, half, 38)
 		place(a.bypass, x, 314, half, 28)
 		place(a.tlsName, x+half+18, 314, half, 28)
 		place(a.settingsNote, x, 356, formWidth, 45)

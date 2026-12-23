@@ -23,7 +23,7 @@ const (
 	idRefresh
 	idTree
 	idAddPID
-	idAddPath
+	idTemporary
 	idBrowse
 	idRemove
 	idRules
@@ -38,6 +38,7 @@ const (
 	idNavSettings
 	idNavLogs
 	idChooseProcess
+	idViewTree
 )
 
 type startResult struct {
@@ -51,7 +52,7 @@ type app struct {
 	admin                                                                                           bool
 	settings                                                                                        settings
 	title, subtitle, status, elevate, logo                                                          uintptr
-	processTitle, search, viewMode, refresh, tree, selection, addPID, addPath                       uintptr
+	processTitle, search, viewMode, viewTree, refresh, tree, selection, addPID, temporary           uintptr
 	proxyTitle, proxyLabel, proxy, userLabel, user, passwordLabel, password, bypass, tlsName        uintptr
 	ruleTitle, rulesList, ruleDetail, browse, remove, diagnose, reconnect, start, stop              uintptr
 	metricLabels, metricValues                                                                      [4]uintptr
@@ -59,6 +60,8 @@ type app struct {
 	theme                                                                                           desktopTheme
 	tray                                                                                            trayController
 	stateText                                                                                       string
+	hotButton                                                                                       uintptr
+	hierarchy                                                                                       bool
 	page                                                                                            int
 	nav                                                                                             [4]uintptr
 	pageTitle, pageDescription, emptyTitle, emptyDescription, chooseProcess, settingsNote, endpoint uintptr
@@ -68,6 +71,7 @@ type app struct {
 	byHandle                                                                                        map[uintptr]uint32
 	rebuilding                                                                                      bool
 	rules                                                                                           []rule
+	rulePIDs                                                                                        map[string][]uint32
 	session                                                                                         *engine.Session
 	cancel                                                                                          context.CancelFunc
 	starting, stopping, closing                                                                     bool
@@ -80,18 +84,23 @@ type app struct {
 
 var active *app
 
+// Build-time overrides isolate local preview instances from installed copies.
+var instanceSuffix string
+var windowTitle = "AppProxy 0.5.0 · 进程代理"
+
 func Run(args []string) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	user32.NewProc("SetProcessDPIAware").Call()
+	enableDPIAwareness()
 	init := struct{ Size, Classes uint32 }{8, 2}
 	comctl.NewProc("InitCommonControlsEx").Call(uintptr(unsafe.Pointer(&init)))
-	a := &app{settings: loadSettings(), admin: isAdmin(), dpi: 1, results: make(chan startResult, 1), logs: make(chan string, 256)}
+	a := &app{hierarchy: true, settings: loadSettings(), admin: isAdmin(), dpi: 1, results: make(chan startResult, 1), logs: make(chan string, 256)}
 	exitRequested := slices.Contains(args, "--exit")
 	classID := "AppProxyGoDesktopUser"
 	if a.admin {
 		classID = "AppProxyGoDesktopAdmin"
 	}
+	classID += instanceSuffix
 	mutex, _, mutexErr := core.NewProc("CreateMutexW").Call(0, 0, ptr(w("Local\\"+classID)))
 	if mutex == 0 {
 		return fmt.Errorf("创建程序实例锁失败：%w", mutexErr)
@@ -144,7 +153,7 @@ func Run(args []string) error {
 		}
 	}
 	a.instance, _, _ = core.NewProc("GetModuleHandleW").Call(0)
-	a.font = makeFont(14, false, a.dpi)
+	a.font = makeFont(15, false, a.dpi)
 	a.titleFont = makeFont(20, true, a.dpi)
 	a.brush = solidBrush(colorBackground)
 	a.initTheme()
@@ -157,9 +166,14 @@ func Run(args []string) error {
 		return fmt.Errorf("注册窗口失败：%w", err)
 	}
 	active = a
-	a.window, _, err = user32.NewProc("CreateWindowExW").Call(0x02000000, uintptr(unsafe.Pointer(className)), ptr(w("AppProxy 0.4.0 · 进程代理")), 0x00CF0000|0x02000000, 0x80000000, 0x80000000, uintptr(a.px(1040)), uintptr(a.px(760)), 0, 0, a.instance, 0)
+	a.window, _, err = user32.NewProc("CreateWindowExW").Call(0x02000000, uintptr(unsafe.Pointer(className)), ptr(w(windowTitle)), 0x00CF0000|0x02000000, 0x80000000, 0x80000000, uintptr(a.px(1040)), uintptr(a.px(760)), 0, 0, a.instance, 0)
 	if a.window == 0 {
 		return fmt.Errorf("创建窗口失败：%w", err)
+	}
+	if proc := user32.NewProc("GetDpiForWindow"); proc.Find() == nil {
+		if dpi, _, _ := proc.Call(a.window); dpi != 0 {
+			a.rescale(float64(dpi) / 96)
+		}
 	}
 	a.build()
 	a.layout()
@@ -170,7 +184,7 @@ func Run(args []string) error {
 		a.appendLog("系统托盘暂不可用，关闭窗口将退出程序。")
 	}
 	if !a.admin {
-		a.appendLog("启动代理需要管理员权限。可以点击右上角“管理员重启”。")
+		a.appendLog("启动代理需要管理员权限。可以点击侧栏底部“管理员重启”。")
 	}
 	user32.NewProc("SetTimer").Call(a.window, 1, 250, 0)
 	user32.NewProc("ShowWindow").Call(a.window, 5)
@@ -200,7 +214,14 @@ func Run(args []string) error {
 func (a *app) px(n int) int              { return int(float64(n)*a.dpi + 0.5) }
 func (a *app) label(text string) uintptr { return a.control("STATIC", text, 0, 0) }
 func (a *app) button(text string, id int) uintptr {
-	return a.control("BUTTON", text, wsTabStop|0x000B, id)
+	if buttonSubclass == 0 {
+		buttonSubclass = syscall.NewCallback(buttonInteraction)
+	}
+	handle := a.control("BUTTON", text, wsTabStop|0x000B, id)
+	if handle != 0 {
+		comctl.NewProc("SetWindowSubclass").Call(handle, buttonSubclass, 1, 0)
+	}
+	return handle
 }
 func (a *app) edit(text string, style uint32, id int) uintptr {
 	return a.control("EDIT", text, wsTabStop|style, id)
@@ -227,22 +248,20 @@ func (a *app) build() {
 	a.status = a.control("STATIC", "", 1|0x200, 0)
 	a.elevate = a.button("管理员重启", idElevate)
 	a.processTitle = a.label("应用与进程")
-	send.Call(a.processTitle, wmSetFont, a.theme.headingFont, 1)
+	send.Call(a.processTitle, wmSetFont, a.theme.smallFont, 1)
 	a.search = a.edit("", 0x0080, idSearch)
 	send.Call(a.search, 0x1501, 1, ptr(w("搜索进程名或 PID")))
 	a.refresh = a.button("刷新", idRefresh)
-	a.viewMode = a.control("COMBOBOX", "", wsTabStop|wsVScroll|3, idViewMode)
-	send.Call(a.viewMode, 0x0143, 0, ptr(w("全部进程")))
-	send.Call(a.viewMode, 0x0143, 0, ptr(w("父子进程树")))
-	send.Call(a.viewMode, 0x014E, 0, 0)
-	a.tree = a.control("SysTreeView32", "", wsTabStop|wsVScroll|0x0001|0x0002|0x0004|0x0020, idTree)
-	send.Call(a.tree, 0x111B, uintptr(a.px(22)), 0)
+	a.viewMode = a.button("全部", idViewMode)
+	a.viewTree = a.button("进程树", idViewTree)
+	a.tree = a.control("SysTreeView32", "", wsTabStop|wsVScroll|0x8000|0x0001|0x0002|0x0004|0x0020, idTree)
+	send.Call(a.tree, 0x111B, uintptr(a.px(34)), 0)
 	syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowTheme").Call(a.tree, ptr(w("Explorer")), 0)
 	send.Call(a.tree, 0x111D, 0, rgb(255, 255, 255))
 	send.Call(a.tree, 0x111E, 0, rgb(37, 47, 60))
 	a.selection = a.label("选择一个进程")
-	a.addPID = a.button("添加所选进程", idAddPID)
-	a.addPath = a.button("按程序路径添加", idAddPath)
+	a.addPID = a.button("添加应用", idAddPID)
+	a.temporary = a.control("BUTTON", "仅本次进程（临时）", wsTabStop|3, idTemporary)
 	a.proxyTitle = a.label("连接设置")
 	send.Call(a.proxyTitle, wmSetFont, a.theme.headingFont, 1)
 	a.proxyLabel = a.label("SOCKS5 地址")
@@ -258,7 +277,7 @@ func (a *app) build() {
 	a.ruleTitle = a.label("代理规则 · 自动包含子孙进程")
 	send.Call(a.ruleTitle, wmSetFont, a.theme.headingFont, 1)
 	a.rulesList = a.control("LISTBOX", "", wsTabStop|wsVScroll|0x0001|0x0100|0x0010|0x0040, idRules)
-	send.Call(a.rulesList, 0x01A0, 0, uintptr(a.px(70)))
+	send.Call(a.rulesList, 0x01A0, 0, uintptr(a.px(82)))
 	a.ruleDetail = a.label("")
 	a.browse = a.button("选择程序", idBrowse)
 	a.remove = a.button("移除规则", idRemove)
@@ -312,7 +331,7 @@ func (a *app) setState(message string) {
 	a.updateTray()
 	setText(a.status, message)
 	busy := a.starting || a.stopping || a.session != nil || a.closing
-	for _, h := range []uintptr{a.proxy, a.user, a.password, a.bypass, a.tlsName, a.chooseProcess, a.addPID, a.addPath, a.browse, a.remove, a.diagnose} {
+	for _, h := range []uintptr{a.proxy, a.user, a.password, a.bypass, a.tlsName, a.chooseProcess, a.addPID, a.temporary, a.browse, a.remove, a.diagnose} {
 		enable(h, !busy)
 	}
 	enable(a.start, !busy)
@@ -399,6 +418,8 @@ func (a *app) refreshProcesses(force bool) {
 		}
 	}
 	a.processes, a.marked = table, marked
+	a.updateRulePIDs()
+	user32.NewProc("InvalidateRect").Call(a.rulesList, 0, 1)
 	a.rebuilding = true
 	defer func() { a.rebuilding = false; a.showSelection() }()
 	send.Call(a.tree, 0x000B, 0, 0)
@@ -407,8 +428,7 @@ func (a *app) refreshProcesses(force bool) {
 	a.handles = make(map[uint32]uintptr)
 	a.byHandle = make(map[uintptr]uint32)
 	query := strings.TrimSpace(getText(a.search))
-	mode, _, _ := send.Call(a.viewMode, 0x0147, 0, 0)
-	hierarchy := mode == 1
+	hierarchy := a.hierarchy
 	style, _, _ := user32.NewProc("GetWindowLongPtrW").Call(a.tree, ^uintptr(15))
 	if hierarchy {
 		style = (style &^ 0x1000) | 0x0007
@@ -451,7 +471,7 @@ func (a *app) refreshProcesses(force bool) {
 			send.Call(a.tree, tvSelect, 5, h)
 		}
 	}
-	setText(a.processTitle, fmt.Sprintf("运行进程  %d / %d", len(a.handles), len(table)))
+	setText(a.processTitle, fmt.Sprintf("显示 %d 个进程  ·  共 %d 个", len(a.handles), len(table)))
 	if len(a.handles) != len(rows) {
 		a.appendLog(fmt.Sprintf("过程列表插入不完整：应显示 %d 个，已显示 %d 个", len(rows), len(a.handles)))
 	}
@@ -463,9 +483,9 @@ func (a *app) refreshRules() {
 	for _, r := range a.rules {
 		var label string
 		if r.PID != 0 {
-			label = fmt.Sprintf("进程树  %s · PID %d", r.Name, r.PID)
+			label = fmt.Sprintf("临时规则  %s · PID %d", r.Name, r.PID)
 		} else {
-			label = "程序  " + r.Path
+			label = "长期规则  " + r.Path
 		}
 		listAdd(a.rulesList, label)
 		maxWidth = max(maxWidth, a.px(len([]rune(label))*9+24))
@@ -482,9 +502,9 @@ func (a *app) showRule() {
 	if index >= 0 && index < len(a.rules) {
 		r := a.rules[index]
 		if r.PID != 0 {
-			text = fmt.Sprintf("PID %d · 本次运行规则", r.PID)
+			text = fmt.Sprintf("临时规则 · PID %d · 应用退出后失效", r.PID)
 		} else {
-			text = r.Path
+			text = "长期规则 · " + r.Path
 		}
 	}
 	setText(a.ruleDetail, text)
@@ -503,23 +523,24 @@ func (a *app) addRule(r rule) {
 	a.showRule()
 	a.persist()
 }
-func (a *app) addSelected(pathRule bool) {
+func (a *app) addSelected(temporary bool) {
 	pid := a.selectedPID()
 	p, ok := a.processes[pid]
 	if !ok || pid == 0 || pid == uint32(os.Getpid()) {
 		alert(a.window, "请选择一个普通应用进程。")
 		return
 	}
-	created, path, err := process.Identify(pid, pathRule)
+	created, path, err := process.Identify(pid, !temporary)
 	if err != nil {
 		alert(a.window, "无法读取进程信息："+err.Error())
 		return
 	}
-	if pathRule {
-		a.addRule(rule{Path: path})
-	} else {
-		a.addRule(rule{PID: pid, Created: created, Name: p.Name})
+	r, err := selectedApplicationRule(pid, created, p.Name, path, temporary)
+	if err != nil {
+		alert(a.window, err.Error())
+		return
 	}
+	a.addRule(r)
 }
 func (a *app) elevateSelf() {
 	a.persist()
@@ -707,18 +728,16 @@ func (a *app) command(id, notification uint16) {
 		}
 	case idRefresh:
 		a.refreshProcesses(true)
-	case idViewMode:
-		if notification == 1 {
-			a.refreshProcesses(true)
-		}
+	case idViewMode, idViewTree:
+		a.hierarchy = int(id) == idViewTree
+		a.refreshProcesses(true)
+		a.layout()
 	case idRules:
 		if notification == 1 {
 			a.showRule()
 		}
 	case idAddPID:
-		a.addSelected(false)
-	case idAddPath:
-		a.addSelected(true)
+		a.addSelected(checked(a.temporary))
 	case idBrowse:
 		if path, err := chooseEXE(a.window); err != nil {
 			alert(a.window, err.Error())
@@ -789,6 +808,9 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 				a.layout()
 			}
 			return 0
+		case 0x02E0: // WM_DPICHANGED
+			a.dpiChanged(wparam, lparam)
+			return 0
 		case wmGetMinMaxInfo:
 			if lparam != 0 {
 				info := (*minMaxInfo)(unsafe.Pointer(lparam))
@@ -797,12 +819,21 @@ func windowProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			return 0
 		case wmCommand:
 			if a.tree != 0 {
+				if notification := uint16(wparam >> 16); notification == 0x100 || notification == 0x200 {
+					user32.NewProc("InvalidateRect").Call(a.window, 0, 0)
+				}
 				a.command(uint16(wparam), uint16(wparam>>16))
 			}
 			return 0
 		case wmNotify:
 			if lparam != 0 {
 				n := (*notifyHeader)(unsafe.Pointer(lparam))
+				if n.From == a.tree && n.Code == -12 {
+					return a.drawProcessNotification((*treeCustomDraw)(unsafe.Pointer(lparam)))
+				}
+				if n.From == a.tree && (n.Code == -7 || n.Code == -8) {
+					user32.NewProc("InvalidateRect").Call(a.window, 0, 0)
+				}
 				if n.From == a.tree && n.Code == -451 {
 					a.showSelection()
 				}
