@@ -1,10 +1,16 @@
 <p align="center"><img src="assets/app-icon.png" width="108" alt="AppProxy"></p>
 
-# AppProxy
+# AppProxy — Windows 进程代理
 
 **Windows 进程级网络代理 · Go 原生实现 · v0.4.0**
 
+[**下载 Windows x64 版**](https://github.com/870561859/AppProxy/releases/download/v0.4.0/AppProxyGo-0.4.0-x64.zip) · [使用帮助](docs/USER_GUIDE.md) · [更新记录](CHANGELOG.md) · [所有版本](https://github.com/870561859/AppProxy/releases)
+
 AppProxy 是通用的 Windows 进程代理工具，可按需为指定程序配置代理，例如 Antigravity（反重力）、ChatGPT、Codex、VS Code、浏览器及其他桌面应用。如果应用无法顺利使用系统代理，或者你希望关闭系统代理和全局 TUN，可以通过 AppProxy 按进程选择需要代理的应用。
+
+![AppProxy v0.4.0 实际运行界面：ChatGPT 与 VS Code 的应用规则、连接和流量统计](docs/images/app-screenshot.png)
+
+*实际运行示例：为 ChatGPT.exe 和 Code.exe 添加进程规则，自动包含子进程；首页显示运行状态、活动连接与累计流量。*
 
 保留本地 SOCKS5 服务，关闭 Windows 系统代理及上游 TUN，再添加需要代理的进程或 EXE。被选中的主进程及子孙进程使用指定代理，其他进程沿原有网络路径通信。
 
