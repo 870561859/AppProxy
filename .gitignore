@@ -1,0 +1,7 @@
+/dist/
+/dist-*/
+/vendor/*.zip
+/AppProxyGo-x64.zip
+/AppProxyGo-source.zip
+/AppProxyGo-release/
+*.test.exe

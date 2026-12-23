@@ -1,0 +1,80 @@
+<p align="center"><img src="assets/app-icon.png" width="108" alt="AppProxy"></p>
+
+# AppProxy
+
+**Windows 进程级网络代理 · Go 原生实现 · v0.3.0**
+
+面向 Antigravity（反重力）、ChatGPT、Codex、VS Code 等 AI 应用及开发工具的独立代理场景。如果应用无法顺利使用系统代理，或者你希望关闭系统代理和全局 TUN，AppProxy 可以按进程选择需要代理的应用。
+
+保留本地 SOCKS5 服务，关闭 Windows 系统代理及上游 TUN，再添加需要代理的进程或 EXE。被选中的主进程及子孙进程使用指定代理，其他进程沿原有网络路径通信。
+
+AppProxyGo 采用 Go 原生 Win32 界面和自行实现的用户态代理内核，借助已签名的 WinDivert 驱动捕获及重定向网络连接。GUI、CLI 和引擎共用同一套进程规则与转发逻辑。
+
+![进程级分流示意](docs/images/traffic-routing.png)
+
+## 解决的代理问题
+
+- 仅让 Antigravity（反重力）、ChatGPT、Codex 或其他指定程序使用代理。
+- 接管选中应用发出的 IPv4 TCP 新连接，减少应用因代理配置方式不同而产生的联网问题。
+- 自动跟随 Electron、桌面 AI 工具及 IDE 创建的子进程和孙进程。
+- 在关闭全局 TUN 时保留局域网业务、远程开发及其他应用的原有网络路径。
+- 通过 TLS 域名识别将可见的服务器域名交给上游 SOCKS5 解析，缓解本地 DNS 地址异常或域名分流问题。
+
+## 快速使用
+
+1. 确认已有 SOCKS5 服务，例如 Clash 的混合端口 `127.0.0.1:7890`，保持其监听。
+2. 解压 Windows x64 发行包，打开 `AppProxyGo.exe`。启动代理需要管理员权限。
+3. 搜索应用名称或 PID，将进程树或程序路径添加到规则。
+4. 设置代理地址，点击「启动代理」。关闭窗口可以隐藏至系统托盘，绿色托盘图标表示代理正在运行。
+5. 通过托盘菜单停止代理或真正退出程序。
+
+## 核心能力
+
+- 支持完整 EXE 路径或 PID 规则，自动识别父子进程关系与匹配的子孙进程。
+- IPv4/TCP 新连接透明代理，支持任意 TCP 端口、SOCKS5 免密或用户名密码认证。
+- TLS 域名解析可将 443 端口连接的可见 SNI 交给 SOCKS5 上游解析，适用于本地 DNS 地址异常或按域名分流的场景。
+- 批量收发网络包，实时统计活动连接与上传下载数据；提供代理握手、规则诊断与旧连接重连。
+- 原生托盘驻留，停止灰色、过渡橙色、运行绿色、失败红色。
+
+当前范围为本机 IPv4/TCP。UDP、QUIC、IPv6、独立系统 DNS 请求与启动前已建立的 TCP 连接具有现阶段限制，详见用户帮助和架构说明。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [用户帮助](docs/USER_GUIDE.md) | 安装、规则、关闭系统代理与 TUN、托盘和诊断 |
+| [代码原理与架构](docs/ARCHITECTURE.md) | 分层模块、进程追踪、连接重定向、SOCKS5、性能和限制 |
+| [构建与测试](docs/BUILD_AND_TEST.md) | 从源码构建、离线依赖、回归测试、真实网络测试 |
+| [视觉资产](docs/ASSETS.md) | 应用图标、托盘图标、架构图片及生成方式 |
+
+![AppProxyGo 代码分层](docs/images/architecture.png)
+
+## 源码结构
+
+```text
+AppProxyGo/
+├── cmd/
+│   ├── appproxy/        Windows GUI 入口、manifest 和 PE 资源
+│   └── appproxyctl/     命令行入口
+├── internal/
+│   ├── ui/             原生控件、主题、进程视图、配置与托盘
+│   ├── engine/         代理会话、数据包映射、转发与诊断
+│   ├── process/        Windows 进程枚举及进程树追踪
+│   ├── socks5/         SOCKS5 握手与流转发
+│   └── windivert/      驱动 API 与连接归属查询
+├── assets/            图标设计源文件
+├── tools/iconpack/    标准库 ICO 打包工具
+├── scripts/           构建、资源生成、说明图生成
+├── docs/              用户及开发文档、原理图片
+├── vendor/            已固定版本的 WinDivert 压缩包（离线构建）
+├── go.mod
+└── LICENSE
+```
+
+## 构建
+
+适用 Windows 10/11 x64，Go 1.24 或更高版本。在项目目录执行 `.\scripts\build.ps1`。构建脚本自动获取并校验官方 WinDivert 组件。若已准备好 `vendor` 中的两个归档，可添加 `-Offline` 进行离线构建。输出位于 `dist`。
+
+## 许可证
+
+自有源码及项目视觉资产采用 [MIT 许可证](LICENSE)。WinDivert 2.2.2 采用上游 LGPL v3 许可选项，发行包随附其许可证和对应源码。详情见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
