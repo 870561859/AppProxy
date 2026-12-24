@@ -1,0 +1,40 @@
+name: Windows checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Hosted Windows images may not contain the Chinese UI font. Keep this
+      # machine-specific visual probe local; all other unit tests run here.
+      - name: Unit tests
+        run: go test ./... -skip '^TestUIFontResolvesToYaHei$'
+      - name: Vet
+        run: go vet -unsafeptr=false ./...
+      - name: Build GUI and CLI
+        shell: pwsh
+        run: |
+          go build -trimpath -ldflags '-s -w -H=windowsgui' -o "$env:RUNNER_TEMP/AppProxyGo.exe" ./cmd/appproxy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -trimpath -o "$env:RUNNER_TEMP/AppProxyCtl.exe" ./cmd/appproxyctl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

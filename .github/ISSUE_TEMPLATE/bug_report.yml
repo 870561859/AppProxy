@@ -1,0 +1,35 @@
+name: 问题反馈 / Bug report
+description: 报告代理、规则或界面问题 / Report a reproducible problem.
+title: "[Bug] "
+labels: []
+body:
+  - type: input
+    id: version
+    attributes:
+      label: AppProxy 版本 / Version
+      placeholder: v0.5.1
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 系统和目标应用 / OS and target application
+      placeholder: Windows 11 x64, VS Code
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: 规则和代理配置 / Rule and proxy type
+      description: 说明长期或临时规则、SOCKS5 或混合端口，以及相关选项。不要填写密码或令牌。
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤、预期和实际结果 / Steps, expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 截图或日志 / Screenshots or logs
+      description: 可选；请先隐去敏感信息。
